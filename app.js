@@ -250,24 +250,28 @@ const DEMO_SLOTS = (() => {
 const fmt = iso => { const d = new Date(iso); const w = "日月火水木金土"[d.getDay()];
   return `${d.getMonth() + 1}/${d.getDate()}（${w}）${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 
-async function viewReserve(params) {
-  const from = params.get("from"); let kind = params.get("k") || "study";
-  render(`<a class="link" href="javascript:history.back()">← もどる</a><h1>勉強会・作業会の予約</h1><p class="muted">空き枠を読み込んでいます…</p>`);
+async function viewReserve(params, members = false) {
+  const from = params.get("from");
+  let kind = members ? "interview" : (params.get("k") === "work" ? "work" : "study"); // 個別面談は参加者用URLからのみ
+  const TITLE = members ? "個別面談の予約" : "勉強会・作業会の予約";
+  render(`<a class="link" href="javascript:history.back()">← もどる</a><h1>${TITLE}</h1><p class="muted">空き枠を読み込んでいます…</p>`);
   let slots = DEMO ? DEMO_SLOTS : null;
   if (!DEMO) { const r = await apiGet("slots"); slots = r && r.ok ? r.slots : []; if (!r) return render(`<h1>読み込めませんでした</h1><p>時間をおいて、もう一度お試しください。</p><a class="btn btn-line" href="#/">トップへ</a>`); }
   let picked = null;
   const st = steps(), dc = doneCount(), stepT = from ? (st.find(s => s.id === from) || {}).t : "";
   const draw = () => {
-    const list = slots.filter(s => s.kind === kind);
+    const viaBooking = kind === "interview" && CFG.INTERVIEW_BOOKING_URL;
+    const list = viaBooking ? [{ slotId: "__booking" }] : slots.filter(s => s.kind === kind);
     render(`
       ${demoNote()}
       <a class="link" href="javascript:history.back()">← もどる</a>
-      <h1>勉強会・作業会の予約</h1>
+      ${members ? `<div style="margin-top:12px"><span class="eyebrow">勉強会参加者限定</span></div>` : ""}
+      <h1>${TITLE}</h1>
       ${S.type && TYPES[S.type] ? `<div class="card"><p class="muted" style="margin:0">あなたの状況（予約と一緒に共有されます）</p>
         <p style="margin:4px 0 0;font-weight:700">型${S.type} ${esc(TYPES[S.type].name)}・${dc}/${st.length} クリア${stepT ? `<br>相談したいステップ：${esc(stepT)}` : ""}</p></div>` : ""}
-      <div class="tabs">${Object.entries(KINDS).map(([k, n]) => `<button data-k="${k}" class="${k === kind ? "on" : ""}">${n}</button>`).join("")}</div>
-      <p class="muted">${kind === "study" ? "毎週金曜。止まっているところを気軽に質問できます。" : kind === "work" ? "月1回のリアル開催。ほぼ個別相談のように、一緒に手を動かして壁打ちします。" : "1対1でじっくり。更生プログラムのご相談もこちら。"}</p>
-      <div id="slots">${list.length ? list.map(s => `<button class="slot ${picked === s.slotId ? "on" : ""}" data-s="${esc(s.slotId)}" ${s.left <= 0 ? "disabled" : ""}>
+      <div class="tabs" ${members ? "hidden" : ""}>${Object.entries(KINDS).filter(([k]) => k !== "interview").map(([k, n]) => `<button data-k="${k}" class="${k === kind ? "on" : ""}">${n}</button>`).join("")}</div>
+      <p class="muted">${kind === "study" ? "毎週金曜。止まっているところを気軽に質問できます。" : kind === "work" ? "月1回のリアル開催。ほぼ個別相談のように、一緒に手を動かして壁打ちします。" : "勉強会に参加してくださった方だけの、1対1の時間です。更生プログラムのご相談もこちらから。"}</p>
+      <div id="slots">${viaBooking ? `<div class="card"><p style="margin:0">お名前とメールを入れて進むと、空いている日時の一覧が開きます。予約ページでも<b>同じメールアドレス</b>で予約してください。</p></div>` : list.length ? list.map(s => `<button class="slot ${picked === s.slotId ? "on" : ""}" data-s="${esc(s.slotId)}" ${s.left <= 0 ? "disabled" : ""}>
         <span class="k ${s.kind === "work" ? "y" : ""}">${KINDS[s.kind]}</span><b>${fmt(s.start)}</b><small>${esc(s.place || "")}・残り${s.left}席</small></button>`).join("")
         : `<div class="card"><p style="margin:0">今は予約できる枠がありません。LINEでお知らせしますね。</p></div>`}</div>
       <form id="fm" novalidate ${list.length ? "" : "hidden"}>
@@ -278,7 +282,7 @@ async function viewReserve(params) {
         <label class="f" for="ln">LINEの表示名 <span class="muted">（任意）</span></label><input class="t" id="ln" value="${esc(S.lineName || "")}">
         <label class="f" for="nt">相談したいこと <span class="muted">（任意）</span></label><textarea class="t" id="nt" rows="3" placeholder="例：自分枠を入れても、つい他の予定を入れてしまう">${stepT ? esc("「" + stepT + "」で止まっています。") : ""}</textarea>
         <div class="err" id="e-sl"></div>
-        <button class="btn btn-yellow" type="submit" id="sb">この内容で予約する</button>
+        <button class="btn btn-yellow" type="submit" id="sb">${viaBooking ? "空いている日時を選ぶ" : "この内容で予約する"}</button>
       </form>`);
     $app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { kind = b.dataset.k; picked = null; draw(); });
     $app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { picked = b.dataset.s; $app.querySelectorAll(".slot").forEach(x => x.classList.toggle("on", x === b)); document.getElementById("e-sl").textContent = ""; });
@@ -290,11 +294,18 @@ async function viewReserve(params) {
       let bad = false;
       if (!nm) { document.getElementById("e-nm").textContent = "お名前を入力してください"; bad = true; }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { document.getElementById("e-em").textContent = "メールアドレスを正しく入力してください"; bad = true; }
+      if (viaBooking) picked = "__booking";
       if (!picked) { document.getElementById("e-sl").textContent = "日程を選んでください"; bad = true; }
       if (bad) return;
       const btn = document.getElementById("sb"); btn.disabled = true; btn.textContent = "送信中…";
       S.name = nm; S.email = em; S.lineName = document.getElementById("ln").value.trim(); S.id = S.id || newId(); save();
       const done = st.filter(s => S.checks && S.checks[s.id]).map(s => s.id);
+      if (viaBooking) {
+        const r2 = await apiPost({ action: "intent", id: S.id, name: nm, email: em, lineName: S.lineName,
+          note: document.getElementById("nt").value.trim(), type: S.type || "", progress: `${done.length}/${st.length}`, doneSteps: done, fromStep: from || "" });
+        if (r2 && r2.ok) { location.href = CFG.INTERVIEW_BOOKING_URL; return; }
+        btn.disabled = false; btn.textContent = "空いている日時を選ぶ"; document.getElementById("e-sl").textContent = (r2 && r2.error) || "うまく進めませんでした。もう一度お試しください。"; return;
+      }
       const r = await apiPost({ action: "reserve", id: S.id, slotId: picked, name: nm, email: em, lineName: S.lineName,
         note: document.getElementById("nt").value.trim(), type: S.type || "", progress: `${done.length}/${st.length}`, doneSteps: done, fromStep: from || "" });
       if (r && r.ok) { const sl = slots.find(s => s.slotId === picked); S.lastReserve = { kind: sl.kind, start: sl.start, place: sl.place }; save(); go("#/done"); }
@@ -328,6 +339,7 @@ function route() {
     case "roadmap": return ROADMAP[S.type] ? viewRoadmap() : (S.type ? viewResult() : viewGate());
     case "step": return viewStep(seg[1]);
     case "reserve": return viewReserve(p);
+    case "interview": return viewReserve(p, true);
     case "done": return viewDone();
     default: return viewHome();
   }

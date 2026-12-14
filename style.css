@@ -3,6 +3,7 @@
   --cloud:#F0EEE9; --text:#2b2b2b; --line:#dcdcdc; --white:#fff;
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html,body{margin:0;background:var(--white);color:var(--text);
   font-family:'Zen Maru Gothic',system-ui,sans-serif;font-size:16px;line-height:1.75;-webkit-font-smoothing:antialiased}
 a{color:inherit}
