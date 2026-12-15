@@ -6,12 +6,12 @@ const DEMO = !API;
 const KEY = "unilabo_shindan_v1";
 
 /* ===== コンテンツ ===== */
-const GATE = {
-  q: "この3ヶ月、週に2〜3時間を自分のために使えそうですか？",
-  note: "次のどれかに当てはまる場合は「今はむずかしい」を選んでください。",
-  ex: ["来月の支払いのめどが立っていない", "通院や治療が続いていて、先の予定を立てにくい",
-       "介護・看病・育児で、自分の時間がほぼ毎日とれない", "引越し・転職・離婚など、大きな変化の真っ最中"],
-};
+/* 面談前の「準備チェック」：できていることを確認する（できていなくても進める） */
+const READY = [
+  "この3ヶ月、週2〜3時間の「自分枠」を確保できそう",
+  "「3ヶ月後こうなっていたい」を一行で書けた",
+  "家族や一緒に働く人に、取り組むことを伝えられそう",
+];
 const QUESTIONS = [
   { q: "今いちばん近い気持ちは？", o: [
     ["時間が足りない", "A"], ["がんばっているのに空回りしている", "B"],
@@ -117,48 +117,34 @@ function viewHome() {
     <h1>がんばってるのに、<br>なんだか空回り？</h1>
     <p>その原因、根性ではなく「仕組み」かもしれません。<br>5つの質問で、あなたのタイプと、次にやることがわかります。</p>
     <div class="hero-ill" aria-hidden="true"><span style="background:var(--yellow)"></span><span style="background:var(--gray)"></span><span style="background:var(--cloud)"></span></div>
-    <a class="btn btn-yellow" href="#/gate">診断をはじめる</a>
+    <a class="btn btn-yellow" href="#/diagnosis">診断をはじめる</a>
     ${resume ? `<a class="btn btn-line" href="#/roadmap">ロードマップの続きから（${doneCount()}/5）</a>` : ""}
     <p class="muted center">回答はあなたの進め方を整えるためだけに使います。</p>`);
 }
 
-function viewGate() {
-  render(`
-    <div class="dots">${dots(0)}</div>
-    <span class="qno">はじめに</span>
-    <h2>${esc(GATE.q)}</h2>
-    <div class="card"><p class="muted" style="margin:0">${esc(GATE.note)}</p>
-      <ul class="ex">${GATE.ex.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>
-    <div class="choices">
-      <button class="choice" data-g="ok">使えそう</button>
-      <button class="choice" data-g="hard">今はむずかしい</button>
-    </div>
-    <p class="muted" style="margin-top:14px">基準は「つらいかどうか」ではなく、「週に数時間を確保できるか」だけです。</p>`);
-  $app.querySelectorAll("[data-g]").forEach(b => b.onclick = () => {
-    S = { id: S.id || newId(), checks: {}, gate: b.dataset.g, answers: [] }; save();
-    if (b.dataset.g === "hard") { apiPost({ action: "diagnose", id: S.id, gate: "hard", answers: [], type: "REST", votes: {} }); S.type = "REST"; save(); go("#/result"); }
-    else go("#/q/1");
-  });
+function viewStart() {
+  S.id = S.id || newId(); S.checks = S.checks || {}; S.answers = []; save();
+  go("#/q/1");
 }
 function dots(cur) {
-  return Array.from({ length: 6 }, (_, i) => `<span class="${i < cur ? "done" : i === cur ? "on" : ""}"></span>`).join("");
+  return Array.from({ length: 5 }, (_, i) => `<span class="${i < cur ? "done" : i === cur ? "on" : ""}"></span>`).join("");
 }
 function viewQ(n) {
-  if (S.gate !== "ok") return go("#/gate");
-  const Q = QUESTIONS[n - 1]; if (!Q) return go("#/gate");
+  const Q = QUESTIONS[n - 1]; if (!Q) return go("#/diagnosis");
+  S.id = S.id || newId();
   S.answers = S.answers || [];
   render(`
-    <div class="dots">${dots(n)}</div>
+    <div class="dots">${dots(n - 1)}</div>
     <span class="qno">Q${n} / 5</span>
     <h2>${esc(Q.q)}</h2>
     <div class="choices">${Q.o.map((o, i) => `<button class="choice ${S.answers[n - 1] === i ? "on" : ""}" data-i="${i}">${esc(o[0])}</button>`).join("")}</div>
-    ${n > 1 ? `<a class="link" href="#/q/${n - 1}">← ひとつ戻る</a>` : `<a class="link" href="#/gate">← ひとつ戻る</a>`}`);
+    ${n > 1 ? `<a class="link" href="#/q/${n - 1}">← ひとつ戻る</a>` : `<a class="link" href="#/">← トップへ</a>`}`);
   $app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
     S.answers[n - 1] = +b.dataset.i; S.answers.length = Math.max(S.answers.length, n); save();
     if (n < 5) go("#/q/" + (n + 1));
     else {
       const r = judge(S.answers.slice(0, 5)); S.type = r.type; S.votes = r.votes; S.checks = S.checks || {}; save();
-      apiPost({ action: "diagnose", id: S.id, gate: "ok", answers: S.answers, type: r.type, votes: r.votes });
+      apiPost({ action: "diagnose", id: S.id, gate: "", answers: S.answers, type: r.type, votes: r.votes });
       go("#/result");
     }
   });
@@ -166,20 +152,13 @@ function viewQ(n) {
 
 function viewResult() {
   if (!S.type) return go("#/");
-  if (S.type === "REST") return render(`
-    <span class="eyebrow">診断結果</span>
-    <h1>今は、そちらを大事にしてください。</h1>
-    <div class="card"><p style="margin:0">落ち着いたら、いつでもここから再開できます。気になることは、LINEで気軽に相談してくださいね。</p></div>
-    <a class="btn btn-yellow" href="${esc(CFG.LINE_URL)}" target="_blank" rel="noopener">LINEで相談する</a>
-    <a class="btn btn-line" href="${esc(CFG.YOUTUBE_PLAYLIST_URL)}" target="_blank" rel="noopener">動画だけ見てみる</a>
-    <a class="link" href="#/gate">もう一度診断する</a>`);
   if (S.type === "READY") return render(`
     <span class="eyebrow">診断結果</span>
     <h1>準備OK！<br>土台は、もうあります。</h1>
     <div class="card"><p style="margin:0">ロードマップは飛ばして大丈夫。月1作業会で、実際に手を動かしながら一気に進めましょう。ほぼ個別相談のように、直接壁打ちできる場です。</p></div>
     <a class="btn btn-yellow" href="#/reserve?k=work">月1作業会を予約する</a>
     <a class="btn btn-line" href="#/reserve?k=study">まずは勉強会で話を聞く</a>
-    <a class="link" href="#/gate">もう一度診断する</a>`);
+    <a class="link" href="#/diagnosis">もう一度診断する</a>`);
   const T = TYPES[S.type];
   render(`
     <span class="eyebrow">あなたのタイプ</span>
@@ -188,7 +167,7 @@ function viewResult() {
     <p>あなた専用のロードマップを用意しました。5つのステップを、ひとつずつクリアしていきましょう。</p>
     <a class="btn btn-yellow" href="#/roadmap">ロードマップを見る</a>
     ${CFG.DELEGATE_URL ? `<a class="link" href="${esc(CFG.DELEGATE_URL)}" target="_blank" rel="noopener">自分でやるより任せたい方はこちら →</a><br>` : ""}
-    <a class="link" href="#/gate">もう一度診断する</a>`);
+    <a class="link" href="#/diagnosis">もう一度診断する</a>`);
 }
 
 function viewRoadmap() {
@@ -280,12 +259,16 @@ async function viewReserve(params, members = false) {
         <label class="f" for="em">メールアドレス <span class="muted">（必須・招待をお送りします）</span></label><input class="t" id="em" type="email" autocomplete="email" value="${esc(S.email || "")}">
         <div class="err" id="e-em"></div>
         <label class="f" for="ln">LINEの表示名 <span class="muted">（任意）</span></label><input class="t" id="ln" value="${esc(S.lineName || "")}">
-        <label class="f" for="nt">相談したいこと <span class="muted">（任意）</span></label><textarea class="t" id="nt" rows="3" placeholder="例：自分枠を入れても、つい他の予定を入れてしまう">${stepT ? esc("「" + stepT + "」で止まっています。") : ""}</textarea>
+        ${members ? `<div class="card" style="margin-top:20px"><p style="font-weight:700;margin-bottom:4px">準備チェック</p>
+          <p class="muted" style="margin-bottom:8px">できているものにチェックしてください。ついていなくても大丈夫。面談で一緒に整えます。</p>
+          ${READY.map((r, i) => `<label class="check" style="margin:8px 0;font-weight:500"><input type="checkbox" class="rd" value="${i}"> ${esc(r)}</label>`).join("")}</div>` : ""}
+        <label class="f" for="nt">${members ? "今いちばん気になっていること" : "相談したいこと"} <span class="muted">（任意）</span></label><textarea class="t" id="nt" rows="3" placeholder="例：自分枠を入れても、つい他の予定を入れてしまう">${stepT ? esc("「" + stepT + "」で止まっています。") : ""}</textarea>
         <div class="err" id="e-sl"></div>
         <button class="btn btn-yellow" type="submit" id="sb">${viaBooking ? "空いている日時を選ぶ" : "この内容で予約する"}</button>
       </form>`);
     $app.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { kind = b.dataset.k; picked = null; draw(); });
     $app.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { picked = b.dataset.s; $app.querySelectorAll(".slot").forEach(x => x.classList.toggle("on", x === b)); document.getElementById("e-sl").textContent = ""; });
+    $app.querySelectorAll(".rd").forEach(c => c.onchange = () => c.closest(".check").classList.toggle("on", c.checked));
     ["nm", "em"].forEach(id => { const el = document.getElementById(id); if (el) el.oninput = () => document.getElementById("e-" + id).textContent = ""; });
     const fm = document.getElementById("fm");
     if (fm) fm.onsubmit = async ev => {
@@ -300,14 +283,15 @@ async function viewReserve(params, members = false) {
       const btn = document.getElementById("sb"); btn.disabled = true; btn.textContent = "送信中…";
       S.name = nm; S.email = em; S.lineName = document.getElementById("ln").value.trim(); S.id = S.id || newId(); save();
       const done = st.filter(s => S.checks && S.checks[s.id]).map(s => s.id);
+      const ready = [...$app.querySelectorAll(".rd")].filter(c => c.checked).map(c => READY[+c.value]);
       if (viaBooking) {
         const r2 = await apiPost({ action: "intent", id: S.id, name: nm, email: em, lineName: S.lineName,
-          note: document.getElementById("nt").value.trim(), type: S.type || "", progress: `${done.length}/${st.length}`, doneSteps: done, fromStep: from || "" });
+          note: document.getElementById("nt").value.trim(), type: S.type || "", progress: `${done.length}/${st.length}`, doneSteps: done, fromStep: from || "", ready });
         if (r2 && r2.ok) { location.href = CFG.INTERVIEW_BOOKING_URL; return; }
         btn.disabled = false; btn.textContent = "空いている日時を選ぶ"; document.getElementById("e-sl").textContent = (r2 && r2.error) || "うまく進めませんでした。もう一度お試しください。"; return;
       }
       const r = await apiPost({ action: "reserve", id: S.id, slotId: picked, name: nm, email: em, lineName: S.lineName,
-        note: document.getElementById("nt").value.trim(), type: S.type || "", progress: `${done.length}/${st.length}`, doneSteps: done, fromStep: from || "" });
+        note: document.getElementById("nt").value.trim(), type: S.type || "", progress: `${done.length}/${st.length}`, doneSteps: done, fromStep: from || "", ready });
       if (r && r.ok) { const sl = slots.find(s => s.slotId === picked); S.lastReserve = { kind: sl.kind, start: sl.start, place: sl.place }; save(); go("#/done"); }
       else { btn.disabled = false; btn.textContent = "この内容で予約する"; document.getElementById("e-sl").textContent = (r && r.error) || "予約できませんでした。もう一度お試しください。"; }
     };
@@ -333,10 +317,10 @@ function route() {
   $consult.querySelector("a").href = "#/reserve";
   if (!seg.length) return viewHome();
   switch (seg[0]) {
-    case "diagnosis": case "gate": return viewGate();
+    case "diagnosis": case "gate": return viewStart();
     case "q": return viewQ(+seg[1]);
     case "result": return viewResult();
-    case "roadmap": return ROADMAP[S.type] ? viewRoadmap() : (S.type ? viewResult() : viewGate());
+    case "roadmap": return ROADMAP[S.type] ? viewRoadmap() : (S.type ? viewResult() : viewHome());
     case "step": return viewStep(seg[1]);
     case "reserve": return viewReserve(p);
     case "interview": return viewReserve(p, true);
