@@ -28,6 +28,21 @@ const QUESTIONS = [
   { q: "うまくいかなかったとき、頭に浮かびやすいのは？", o: [
     ["「次はこうしよう」", "OK"], ["「また自分はダメだった」", "B"],
     ["「そもそも時間がないから仕方ない」", "A"], ["「何が正解なんだろう」", "C"]]},
+  { q: "目標、いくつ抱えてる？", o: [
+    ["1つに絞れている", "OK"], ["決めたけど、やる時間がない", "A"],
+    ["3つ以上ある", "B"], ["まだ決めていない", "C"]]},
+  { q: "1日の終わり、頭に浮かぶのは？", o: [
+    ["明日の段取り", "OK"], ["時間が足りなかった", "A"],
+    ["今日できなかったこと", "B"], ["結局、何がしたいんだろう", "C"]]},
+  { q: "人に頼まれごとをしたら？", o: [
+    ["調整して引き受ける", "OK"], ["全部受けて、自分の時間が消える", "A"],
+    ["受けたら、完璧にしようとする", "B"], ["断っていいのかわからない", "C"]]},
+  { q: "自分のための時間は、週にどれくらい？", o: [
+    ["決まった枠がある", "OK"], ["空いたらやる（ほぼ空かない）", "A"],
+    ["あるけど、気づくと別のことをしている", "B"], ["何に使えばいいかわからない", "C"]]},
+  { q: "3ヶ月後、どうなっていたい？", o: [
+    ["具体的に言える", "OK"], ["時間に余裕がほしい", "A"],
+    ["がんばりが報われたい", "B"], ["やりたいことを見つけたい", "C"]]},
 ];
 const TYPES = {
   A: { name: "時間迷子さん", color: "#FCEE4A",
@@ -92,7 +107,7 @@ async function apiPost(payload) {
 function judge(answers) {
   const v = { A: 0, B: 0, C: 0, OK: 0 };
   answers.forEach((a, i) => { v[QUESTIONS[i].o[a][1]]++; });
-  if (v.OK >= 3) return { type: "READY", votes: v };
+  if (v.OK >= 5) return { type: "READY", votes: v };
   const max = Math.max(v.A, v.B, v.C);
   const top = ["A", "B", "C"].filter(k => v[k] === max);
   if (top.length === 1) return { type: top[0], votes: v };
@@ -113,9 +128,9 @@ function viewHome() {
   const resume = S.type && ROADMAP[S.type];
   render(`
     ${demoNote()}
-    <span class="eyebrow">5問・1分</span>
+    <span class="eyebrow">本気の10問・約2分</span>
     <h1>がんばってるのに、<br>なんだか空回り？</h1>
-    <p>その原因、根性ではなく「仕組み」かもしれません。<br>5つの質問で、あなたのタイプと、次にやることがわかります。</p>
+    <p>その原因、根性ではなく「仕組み」かもしれません。<br>10の質問で、あなたのタイプと、次にやることがわかります。</p>
     <div class="hero-ill" aria-hidden="true"><span style="background:var(--yellow)"></span><span style="background:var(--gray)"></span><span style="background:var(--cloud)"></span></div>
     <a class="btn btn-yellow" href="#/diagnosis">診断をはじめる</a>
     ${resume ? `<a class="btn btn-line" href="#/roadmap">ロードマップの続きから（${doneCount()}/5）</a>` : ""}
@@ -127,7 +142,7 @@ function viewStart() {
   go("#/q/1");
 }
 function dots(cur) {
-  return Array.from({ length: 5 }, (_, i) => `<span class="${i < cur ? "done" : i === cur ? "on" : ""}"></span>`).join("");
+  return Array.from({ length: QUESTIONS.length }, (_, i) => `<span class="${i < cur ? "done" : i === cur ? "on" : ""}"></span>`).join("");
 }
 function viewQ(n) {
   const Q = QUESTIONS[n - 1]; if (!Q) return go("#/diagnosis");
@@ -135,15 +150,15 @@ function viewQ(n) {
   S.answers = S.answers || [];
   render(`
     <div class="dots">${dots(n - 1)}</div>
-    <span class="qno">Q${n} / 5</span>
+    <span class="qno">Q${n} / ${QUESTIONS.length}</span>
     <h2>${esc(Q.q)}</h2>
     <div class="choices">${Q.o.map((o, i) => `<button class="choice ${S.answers[n - 1] === i ? "on" : ""}" data-i="${i}">${esc(o[0])}</button>`).join("")}</div>
     ${n > 1 ? `<a class="link" href="#/q/${n - 1}">← ひとつ戻る</a>` : `<a class="link" href="#/">← トップへ</a>`}`);
   $app.querySelectorAll("[data-i]").forEach(b => b.onclick = () => {
     S.answers[n - 1] = +b.dataset.i; S.answers.length = Math.max(S.answers.length, n); save();
-    if (n < 5) go("#/q/" + (n + 1));
+    if (n < QUESTIONS.length) go("#/q/" + (n + 1));
     else {
-      const r = judge(S.answers.slice(0, 5)); S.type = r.type; S.votes = r.votes; S.checks = S.checks || {}; save();
+      const r = judge(S.answers.slice(0, QUESTIONS.length)); S.type = r.type; S.votes = r.votes; S.checks = S.checks || {}; save();
       apiPost({ action: "diagnose", id: S.id, gate: "", answers: S.answers, type: r.type, votes: r.votes });
       go("#/result");
     }
@@ -215,7 +230,8 @@ function ytEmbed(u) {
 }
 
 /* ----- 予約 ----- */
-const KINDS = { study: "勉強会", work: "月1作業会", interview: "個別面談" };
+const KINDS = { seminar: "セミナー", study: "勉強会", work: "月1作業会", interview: "個別面談" };
+const PUBLIC_KINDS = ["seminar", "study"]; // 入口LINE（誰でも）向け。月1作業会は参加者LINE・準備OKの人に直接リンク
 const DEMO_SLOTS = (() => {
   const d = new Date(); const out = [];
   for (let w = 0; w < 3; w++) { const f = new Date(d); f.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7 || 7) + w * 7); f.setHours(20, 0, 0, 0);
@@ -231,8 +247,8 @@ const fmt = iso => { const d = new Date(iso); const w = "日月火水木金土"[
 
 async function viewReserve(params, members = false) {
   const from = params.get("from");
-  let kind = members ? "interview" : (params.get("k") === "work" ? "work" : "study"); // 個別面談は参加者用URLからのみ
-  const TITLE = members ? "個別面談の予約" : "勉強会・作業会の予約";
+  let kind = members ? "interview" : (["work", "seminar"].includes(params.get("k")) ? params.get("k") : "study"); // 個別面談は参加者用URLからのみ
+  const TITLE = members ? "個別面談の予約" : kind === "work" ? "月1作業会の予約" : "セミナー・勉強会の予約";
   render(`<a class="link" href="javascript:history.back()">← もどる</a><h1>${TITLE}</h1><p class="muted">空き枠を読み込んでいます…</p>`);
   let slots = DEMO ? DEMO_SLOTS : null;
   if (!DEMO) { const r = await apiGet("slots"); slots = r && r.ok ? r.slots : []; if (!r) return render(`<h1>読み込めませんでした</h1><p>時間をおいて、もう一度お試しください。</p><a class="btn btn-line" href="#/">トップへ</a>`); }
@@ -248,10 +264,10 @@ async function viewReserve(params, members = false) {
       <h1>${TITLE}</h1>
       ${S.type && TYPES[S.type] ? `<div class="card"><p class="muted" style="margin:0">あなたの状況（予約と一緒に共有されます）</p>
         <p style="margin:4px 0 0;font-weight:700">型${S.type} ${esc(TYPES[S.type].name)}・${dc}/${st.length} クリア${stepT ? `<br>相談したいステップ：${esc(stepT)}` : ""}</p></div>` : ""}
-      <div class="tabs" ${members ? "hidden" : ""}>${Object.entries(KINDS).filter(([k]) => k !== "interview").map(([k, n]) => `<button data-k="${k}" class="${k === kind ? "on" : ""}">${n}</button>`).join("")}</div>
-      <p class="muted">${kind === "study" ? "毎週金曜。止まっているところを気軽に質問できます。" : kind === "work" ? "月1回のリアル開催。ほぼ個別相談のように、一緒に手を動かして壁打ちします。" : "勉強会に参加してくださった方だけの、1対1の時間です。更生プログラムのご相談もこちらから。"}</p>
+      <div class="tabs" ${members || kind === "work" ? "hidden" : ""}>${Object.entries(KINDS).filter(([k]) => PUBLIC_KINDS.includes(k)).map(([k, n]) => `<button data-k="${k}" class="${k === kind ? "on" : ""}">${n}</button>`).join("")}</div>
+      <p class="muted">${kind === "seminar" ? "テーマ別のセミナー。働き方を整えるヒントを持ち帰れます。" : kind === "study" ? "毎週金曜。止まっているところを気軽に質問できます。" : kind === "work" ? "月1回のリアル開催。ほぼ個別相談のように、一緒に手を動かして壁打ちします。" : "勉強会に参加してくださった方だけの、1対1の時間です。更生プログラムのご相談もこちらから。"}</p>
       <div id="slots">${viaBooking ? `<div class="card"><p style="margin:0">お名前とメールを入れて進むと、空いている日時の一覧が開きます。予約ページでも<b>同じメールアドレス</b>で予約してください。</p></div>` : list.length ? list.map(s => `<button class="slot ${picked === s.slotId ? "on" : ""}" data-s="${esc(s.slotId)}" ${s.left <= 0 ? "disabled" : ""}>
-        <span class="k ${s.kind === "work" ? "y" : ""}">${KINDS[s.kind]}</span><b>${fmt(s.start)}</b><small>${esc(s.place || "")}・残り${s.left}席</small></button>`).join("")
+        <span class="k ${s.kind !== "study" ? "y" : ""}">${KINDS[s.kind]}</span><b>${fmt(s.start)}</b><small>${esc(s.place || "")}・残り${s.left}席</small></button>`).join("")
         : `<div class="card"><p style="margin:0">今は予約できる枠がありません。LINEでお知らせしますね。</p></div>`}</div>
       <form id="fm" novalidate ${list.length ? "" : "hidden"}>
         <label class="f" for="nm">お名前 <span class="muted">（必須）</span></label><input class="t" id="nm" autocomplete="name" value="${esc(S.name || "")}">
