@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>社畜アニマル診断｜UNILABO</title>
+<meta name="description" content="6問・1分。あなたの中にいる社畜アニマルと社畜度がわかる、ちょっと笑える診断。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<style>
+.ani{width:132px;height:132px;border-radius:50%;background:var(--yellow);display:flex;align-items:center;justify-content:center;font-size:72px;margin:8px auto 4px}
+.catch{font-size:18px;font-weight:700;text-align:center;margin:8px 0 4px}
+.meter{position:relative;height:22px;border-radius:11px;background:var(--cloud);overflow:hidden;margin:8px 0 4px}
+.meter i{display:block;height:100%;width:0;background:var(--text);border-radius:11px;transition:width 1.2s ease}
+.pct{font-size:40px;font-weight:700;line-height:1;text-align:center}
+.lv{display:inline-block;background:var(--text);color:var(--yellow);border-radius:999px;padding:2px 14px;font-weight:700;font-size:14px}
+.share{display:flex;gap:10px}
+.share .btn{flex:1;font-size:14px;padding:12px}
+ul.feat{margin:6px 0 0;padding-left:1.2em}
+</style>
+</head>
+<body>
+<header class="hd">
+  <a href="index.html" class="brand"><span class="mark"></span>UNILABO</a>
+  <span class="tag">社畜アニマル診断</span>
+</header>
+<main id="app" aria-live="polite"></main>
+<script src="config.js"></script>
+<script>(function(){var q=new URLSearchParams(location.search).get("theme");document.documentElement.dataset.theme=q||(window.UNILABO_CONFIG||{}).THEME||"lemon";})();</script>
+<script>
+(() => {
+"use strict";
+const CFG = window.UNILABO_CONFIG || {}, API = (CFG.API_URL || "").trim();
+const $ = document.getElementById("app");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// [選択肢, 動物, 社畜ポイント]
+const Q = [
+  { q: "日曜の夜21時、あなたは？", o: [
+    ["明日のTo-Doを眺めて、ため息", "ham", 2], ["気づいたらPCを開いて仕事してる", "otter", 3],
+    ["本番はここから。深夜まで作業", "owl", 3], ["ドラマ見て寝る。月曜のことは月曜の私が考える", "giraffe", 0]]},
+  { q: "「これもお願いできる？」と頼まれたら", o: [
+    ["「はい喜んで！」反射で引き受ける", "ant", 3], ["場の空気を読んで、とりあえず引き受ける", "chameleon", 2],
+    ["引き受けたけど、どこにもメモしてない", "ham", 2], ["「今週は難しいので来週なら」と言える", "giraffe", 0]]},
+  { q: "新しい手帳・アプリ・ツールを見つけたら", o: [
+    ["即登録！でも3日後には開いてない", "bird", 2], ["みんなが使ってるなら、私も", "chameleon", 1],
+    ["夜中にこっそりカスタムして満足", "owl", 1], ["今困っているところだけ試してみる", "giraffe", 0]]},
+  { q: "休日に仕事の通知が来たら", o: [
+    ["即チェック、即返信", "otter", 3], ["見なかったことにするけど、ずっと気になる", "ham", 2],
+    ["夜中にまとめて返信する", "owl", 2], ["そもそも通知はオフ", "giraffe", 0]]},
+  { q: "あなたのカレンダー、正直どんな感じ？", o: [
+    ["人から頼まれた予定でびっしり。自分の時間ゼロ", "ant", 3], ["毎週ガラッと変わる。続いてる習慣はない", "bird", 2],
+    ["相手の都合で、いつでも動かせるようにしてる", "chameleon", 2], ["自分の時間が先に入っている", "giraffe", 0]]},
+  { q: "つい言ってしまう口ぐせは？", o: [
+    ["「大丈夫です、やっておきます！」", "ant", 2], ["「今日こそ全部終わらせる！」", "ham", 2],
+    ["「休みの日も、つい…」", "otter", 2], ["「今度こそ続ける！（n回目）」", "bird", 2]]},
+];
+const MAX = Q.reduce((s, q) => s + Math.max(...q.o.map(o => o[2])), 0);
+
+const A = {
+  ham: { kw: "ハムスター", e: "🐹", name: "回し車ハムスター", type: "B", catch: "走ってる量は世界一。ただ、前には進んでない。",
+    f: ["To-Doが毎日リセットされる", "寝る前のひとり反省会が日課", "がんばってるのに、成果が見えない"],
+    rx: "目標を1つに絞って、回し車から降りる日を決めよう。" },
+  otter: { kw: "ラッコ", e: "🦦", name: "仕事を手放せないラッコ", type: "A", catch: "お腹の上には、いつも仕事用スマホ。",
+    f: ["休日も通知チェックが止まらない", "オフの日も、頭は会社にいる", "休んだのに、休んだ気がしない"],
+    rx: "金曜の終わりに来週やることを紙に書いて「置いて帰る」。" },
+  owl: { kw: "フクロウ", e: "🦉", name: "深夜覚醒フクロウ", type: "A", catch: "本気を出すのは、23時から。",
+    f: ["昼は会議、作業は夜", "睡眠を前借りしがち", "朝の自分に、いつも怒られる"],
+    rx: "昼間に「自分枠」を週2時間だけ先取りしてみよう。" },
+  ant: { kw: "アリ", e: "🐜", name: "断れない働きアリ", type: "B", catch: "頼まれた瞬間、もう運んでる。",
+    f: ["自分の予定より、人の予定", "「大丈夫です」が口ぐせ", "頼られるけど、実はヘトヘト"],
+    rx: "やらないことを3つ決めて、運ぶ荷物を減らそう。" },
+  chameleon: { kw: "カメレオン", e: "🦎", name: "空気読みすぎカメレオン", type: "C", catch: "周りの色にはなれる。自分の色だけ迷子。",
+    f: ["予定は相手に合わせて全部動く", "「何がしたい？」と聞かれると困る", "気づくと誰かの目標を生きてる"],
+    rx: "「〇〇がなくなったら、△△ができる」を一行で書いてみよう。" },
+  bird: { kw: "渡り鳥", e: "🐦", name: "新天地さがしの渡り鳥", type: "B", catch: "新しいツールに出会うたび、旅に出る。",
+    f: ["手帳・アプリ・勉強を渡り歩く", "三日坊主は得意技", "続かない自分に、ちょっと飽きてる"],
+    rx: "やめた日に何があったか1行メモ。三日坊主は失敗じゃなくてデータ。" },
+  giraffe: { kw: "キリン", e: "🦒", name: "のびのびキリン", type: "", catch: "首が長いのは、余裕で遠くを見てるから。",
+    f: ["休日はちゃんと休める", "断るのが上手", "自分の時間が先に入っている"],
+    rx: "その余裕、まわりにおすそ分けしよう。仲間づくりの場で待ってます。" },
+};
+const LEVELS = [
+  [25, "野生（自由の民）", "社畜の気配なし。そのままでいて。"],
+  [50, "見習い社畜", "まだ引き返せる。今ならまだ間に合う！"],
+  [75, "中堅社畜", "そろそろ休んでも、バチは当たらないって。"],
+  [90, "ベテラン社畜", "その忍耐力、もはや修行僧。"],
+  [100, "伝説の社畜", "伝説の社畜、ここに爆誕。…一回休も？"],
+];
+const TYPE_NAME = { A: "時間迷子さん", B: "がんばり空回りさん", C: "もやもやスタートさん" };
+
+let ans = [];
+function dots(cur) { return Array.from({ length: Q.length }, (_, i) => `<span class="${i < cur ? "done" : i === cur ? "on" : ""}"></span>`).join(""); }
+function render(h) { $.innerHTML = h; window.scrollTo(0, 0); }
+
+function home() {
+  ans = [];
+  render(`
+    <span class="eyebrow">6問・1分</span>
+    <h1>あなたの中にいる<br>社畜アニマル、診断します。</h1>
+    <p>ちょっと笑えて、ちょっと刺さる。社畜度もパーセントで出ます。</p>
+    <div class="ani" aria-hidden="true">🐹</div>
+    <button class="btn btn-yellow" id="go">診断する</button>
+    <p class="muted center">結果はシェアして笑ってください。</p>`);
+  document.getElementById("go").onclick = () => q(0);
+}
+function q(n) {
+  const Qn = Q[n];
+  render(`
+    <div class="dots">${dots(n)}</div>
+    <span class="qno">Q${n + 1} / ${Q.length}</span>
+    <h2>${esc(Qn.q)}</h2>
+    <div class="choices">${Qn.o.map((o, i) => `<button class="choice" data-i="${i}">${esc(o[0])}</button>`).join("")}</div>
+    ${n ? `<a class="link" href="#" id="back">← ひとつ戻る</a>` : ""}`);
+  $.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { ans[n] = +b.dataset.i; n + 1 < Q.length ? q(n + 1) : result(); });
+  const bk = document.getElementById("back"); if (bk) bk.onclick = e => { e.preventDefault(); q(n - 1); };
+}
+function judge() {
+  const votes = {}, pts = {}; let score = 0;
+  ans.forEach((a, i) => { const [, k, p] = Q[i].o[a]; votes[k] = (votes[k] || 0) + 1; pts[k] = (pts[k] || 0) + p; score += p; });
+  const pct = Math.round(score / MAX * 100);
+  if (pct <= 25 || (votes.giraffe || 0) >= 4) return { key: "giraffe", pct };
+  const keys = Object.keys(votes).filter(k => k !== "giraffe");
+  keys.sort((a, b) => votes[b] - votes[a] || pts[b] - pts[a] || (a === Q[5].o[ans[5]][1] ? -1 : 1));
+  return { key: keys[0], pct };
+}
+function result() {
+  const { key, pct } = judge(), R = A[key], L = LEVELS.find(l => pct <= l[0]);
+  const url = location.href.split("#")[0].split("?")[0];
+  const text = `私の社畜アニマルは「${R.name}」、社畜度${pct}%でした。${R.catch}\n#社畜アニマル診断`;
+  const main = new URL("index.html#/diagnosis", url).href;
+  render(`
+    <span class="eyebrow">診断結果</span>
+    <div class="ani" aria-hidden="true">${R.e}</div>
+    <h1 class="center" style="margin-bottom:0">${esc(R.name)}</h1>
+    <p class="catch">${esc(R.catch)}</p>
+    <div class="card">
+      <p class="muted" style="margin:0">社畜度</p>
+      <div class="pct">${pct}<span style="font-size:20px">%</span></div>
+      <div class="meter"><i id="m"></i></div>
+      <p style="margin:8px 0 0"><span class="lv">${esc(L[1])}</span>　${esc(L[2])}</p>
+    </div>
+    <div class="card white">
+      <p style="font-weight:700;margin-bottom:0">あるある</p>
+      <ul class="feat">${R.f.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+      <p style="font-weight:700;margin:12px 0 0">今日の処方箋</p>
+      <p style="margin:0">${esc(R.rx)}</p>
+    </div>
+    <div class="share">
+      <a class="btn btn-line" target="_blank" rel="noopener" href="https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}">Xでシェア</a>
+      <a class="btn btn-line" target="_blank" rel="noopener" href="https://line.me/R/share?text=${encodeURIComponent(text + "\n" + url)}">LINEで送る</a>
+    </div>
+    <div class="card" style="margin-top:20px">
+      <p style="font-weight:700;margin-bottom:4px">${key === "giraffe" ? "その余裕、ちょっと分けてほしい人がいます" : "笑ったあとは、ちゃんと抜け出そう"}</p>
+      <p style="margin:0">${R.type ? `あなたは<b>型${R.type}「${TYPE_NAME[R.type]}」</b>の可能性大。` : ""}本気の10問診断で、あなたの型と「抜け出すロードマップ」がわかります。</p>
+    </div>
+    <a class="btn btn-yellow" href="${esc(main)}">本気の10問診断へ</a>
+    <div class="card white" style="margin-top:16px">
+      <p style="font-weight:700;margin-bottom:4px">合言葉で「続きの処方箋」をプレゼント</p>
+      <p style="margin:0">公式LINEを友だち追加して、<b style="background:var(--yellow);padding:0 6px;border-radius:4px">${esc(R.kw)}</b> と送ってください。あなた専用の続きと「記録会シート」が届きます。</p>
+      <button class="btn btn-gray" id="cp" style="margin-top:12px">合言葉をコピーしてLINEを開く</button>
+    </div>
+    <a class="link" href="#" id="again">もう一回やる</a>`);
+  setTimeout(() => { const m = document.getElementById("m"); if (m) m.style.width = pct + "%"; }, 60);
+  document.getElementById("cp").onclick = async () => {
+    try { await navigator.clipboard.writeText(R.kw); } catch (e) {}
+    if (CFG.LINE_URL) window.open(CFG.LINE_URL, "_blank", "noopener");
+  };
+  document.getElementById("again").onclick = e => { e.preventDefault(); home(); };
+  if (API) {
+    const id = "D" + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase();
+    fetch(API, { method: "POST", body: JSON.stringify({ action: "animal", id, animal: R.name, pct, answers: ans }) }).catch(() => {});
+  }
+}
+home();
+})();
+</script>
+</body>
+</html>
