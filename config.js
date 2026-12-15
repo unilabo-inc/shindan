@@ -5,7 +5,7 @@ window.UNILABO_CONFIG = {
   API_URL: "https://script.google.com/macros/s/AKfycbzBPUtkzY3aTjsvYkkaibbPbBl8vmjJFNJ3ajbgMQWAbzbrBOOnGJE9ZvHPW0SHVI0zAg/exec",
 
   // 配色："lemon"（レモン×グレー）／"teal"（ティール×ネイビー）／"nuance"（ラベンダー系ニュアンス）／"lemongray"（黄色×グレーのニュアンス）。URL末尾に ?theme=teal を付けても試せます
-  THEME: "lemongray",
+  THEME: "teal",
 
   // 公式LINEの友だち追加・トークURL
   LINE_URL: "https://lin.ee/WZs5Og5",
